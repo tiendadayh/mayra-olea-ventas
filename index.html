@@ -185,6 +185,25 @@ body{padding-left:10px;padding-right:10px}.top{margin:0 -10px;padding-left:10px;
 .mio{display:flex;gap:.6rem;align-items:center;width:100%;text-align:left;margin:.4rem 0;padding:.6rem;background:var(--surface);border:2px solid var(--line);border-radius:14px}
 .mio[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
 .mio img{width:48px;height:60px;flex:none;object-fit:cover;border-radius:8px}
+/* ===== Teléfono ===== */
+@media (max-width:560px){
+input,select{font-size:16px!important}
+.brand{min-width:0}.top .wrap{flex-wrap:nowrap}h1{font-size:1.05rem}.cartbtn{flex:none;white-space:nowrap}
+.pasos{flex-direction:column;gap:.35rem}.pasos li{border-radius:12px}
+.filtros{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.4rem}.filtros .chip{flex:none}
+.grid{align-items:stretch}
+.cbody .row{align-items:flex-start;gap:.15rem}
+.cbody .chips{gap:.3rem}.cbody .chip{min-height:2.1rem;min-width:2.3rem}
+.badge{letter-spacing:0;text-transform:none;font-size:.72rem}
+.card .btn{width:100%;min-height:2.6rem;font-size:.9rem}
+#panel{width:100%}
+.opt{min-height:2.9rem}
+#seg{width:96vw;max-height:92vh;padding:1rem}
+#seg .btn,#segform .btn{width:100%;min-height:2.8rem}
+.dato .btn{flex:none}
+.mio span{min-width:0;overflow-wrap:anywhere;line-height:1.35}
+}
+@media (max-width:340px){.grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
