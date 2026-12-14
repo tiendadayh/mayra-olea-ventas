@@ -179,6 +179,8 @@ body{padding-left:10px;padding-right:10px}.top{margin:0 -10px;padding-left:10px;
 .dato{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin:.5rem 0;color:var(--ink);background:var(--surface);border-radius:10px;padding:.45rem .7rem;overflow-wrap:anywhere}
 .wapp{display:block;text-align:center;text-decoration:none;background:#146c49;color:#fff}
 .card.destacado{outline:3px solid var(--accent);outline-offset:2px}
+.segfotos{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center}
+.segfotos img{width:96px;height:120px;object-fit:cover;border-radius:12px}
 </style>
 </head>
 <body>
@@ -232,7 +234,13 @@ var PAGO = {
 function cap(s){s=String(s).trim().replace(/\s+/g," ").toLocaleLowerCase("es");return s.charAt(0).toLocaleUpperCase("es")+s.slice(1)}
 // Las tallas con letra (CH, M, XG) van en mayúsculas.
 function talla(s){s=String(s).trim();return /^(x*ch|m|x*g|x*s|x*l)$/i.test(s)?s.toUpperCase():cap(s)}
-var PASOS=[["nuevo","Pedido recibido"],["anticipo_pagado","Anticipo pagado"],["pedido_proveedor","Pedido al proveedor"],["en_camino","Ya llegó"],["entregado","Entregado"]], parar=null;
+var PASOS=[["nuevo","Enviado, falta tu anticipo"],["anticipo_pagado","Aceptado, anticipo recibido"],["pedido_proveedor","Pedido al proveedor"],["en_camino","Ya llegó"],["entregado","Entregado"]], parar=null;
+// Muestra la foto de cada producto del pedido que se está consultando.
+function pintarFotos(){
+  var c=document.getElementById("segfotos");if(!c)return;
+  var n=c.dataset.r.split(", ").map(function(t){return t.replace(/^\d+ × /,"").toLowerCase()});
+  c.innerHTML=productos.filter(function(p){return p.foto&&n.indexOf(p.nombre.toLowerCase())>-1}).map(function(p){return'<img src="'+esc(p.foto)+'" alt="'+esc(p.nombre)+'">'}).join("");
+}
 function leer(k){try{return localStorage.getItem(k)||""}catch(e){return""}}
 function abrirSeg(c){
   var d=document.getElementById("seg");if(!d.open)d.showModal();
@@ -249,7 +257,9 @@ function buscar(c){
     var x=d.data();
     if(x.estado==="cancelado"){r.innerHTML='<p class="err">Este pedido fue cancelado. Escríbenos si tienes dudas.</p>';return}
     var n=PASOS.map(function(p){return p[0]}).indexOf(x.estado);
-    r.innerHTML='<p>'+esc(x.resumen||"")+'</p><ol class="linea">'+PASOS.map(function(p,i){return'<li class="'+(i<=n?"hecho":"")+'"'+(i===n?' aria-current="step"':'')+'>'+p[1]+'</li>'}).join("")+'</ol><p>Total: <strong>'+m(x.total||0)+'</strong><br>Por pagar: <strong>'+m((x.total||0)-(x.pagado||0))+'</strong></p>';
+    r.innerHTML='<div class="segfotos" id="segfotos" data-r="'+esc(x.resumen||"")+'"></div><p>'+esc(x.resumen||"")+'</p><ol class="linea">'+PASOS.map(function(p,i){return'<li class="'+(i<=n?"hecho":"")+'"'+(i===n?' aria-current="step"':'')+'>'+p[1]+'</li>'}).join("")+'</ol><p>Total: <strong>'+m(x.total||0)+'</strong><br>Por pagar: <strong>'+m((x.total||0)-(x.pagado||0))+'</strong></p>';
+  if(x.estado==="entregado")r.insertAdjacentHTML("beforeend",'<button class="btn alt" type="button" data-a="olvidar">Quitar de mi lista</button>');
+    pintarFotos();
   },function(){r.innerHTML='<p class="err">No se pudo consultar. Intenta más tarde.</p>'});
 }
 var destacado=new URLSearchParams(location.search).get("p"), visto=false, filtro="todo", cartVisible=false, avisoT;
@@ -333,7 +343,7 @@ function drawCart(){
       datos=datos?'<p><strong>Datos para tu transferencia</strong></p>'+datos+dato("Concepto",okMsg.id)+'<p>Después manda tu comprobante por WhatsApp.</p>':'<p>Te mandaremos por WhatsApp los datos para transferir.</p>';
     }else datos='<p>Pagas el anticipo en <strong>efectivo</strong>. Acordamos por WhatsApp dónde entregarlo.</p>';
     var enviar=numero?'<a class="btn wapp" target="_blank" rel="noopener" href="https://wa.me/52'+numero.slice(-10)+'?text='+encodeURIComponent(okMsg.texto)+'">Avisar a Mayra por WhatsApp</a>':"";
-    c.innerHTML='<h2>¡Pedido enviado!</h2><div class="ok" role="status">Tu código de seguimiento:<br><span class="codigo">'+esc(okMsg.id)+'</span><p>Guárdalo o toma captura.</p><p>Anticipo a pagar: <strong>'+m(okMsg.anticipo)+'</strong></p><p>Resto en la entrega: <strong>'+m(okMsg.resto)+'</strong></p>'+datos+'<p>Si es bajo pedido, tarda de 10 a 15 días aproximadamente.</p></div>'+enviar+'<button class="btn alt" type="button" data-a="seguir" data-v="'+esc(okMsg.id)+'">Ver avance</button><button class="btn alt" type="button" data-a="nuevo">Hacer otro pedido</button>';
+    c.innerHTML='<h2>¡Pedido enviado!</h2><div class="ok" role="status">Tu código de seguimiento:<br><span class="codigo">'+esc(okMsg.id)+'</span><p>Guárdalo o toma captura.</p><p>Anticipo a pagar: <strong>'+m(okMsg.anticipo)+'</strong></p><p>Resto en la entrega: <strong>'+m(okMsg.resto)+'</strong></p>'+datos+'<p><strong>Tu pedido se acepta cuando recibamos tu anticipo.</strong></p><p>Si es bajo pedido, tarda de 10 a 15 días aproximadamente.</p></div>'+enviar+'<button class="btn alt" type="button" data-a="seguir" data-v="'+esc(okMsg.id)+'">Ver avance</button><button class="btn alt" type="button" data-a="nuevo">Hacer otro pedido</button>';
     return;
   }
   var h='<h2>Mi pedido</h2>';
@@ -361,6 +371,9 @@ document.addEventListener("click",function(e){
   if(a==="copiar"){copiar(t.dataset.v,"Copiado ✓");return}
   if(a==="cerrarcart"){verPedido(false);return}
   if(a==="seguir"){abrirSeg(t.dataset.v);return}
+  if(a==="olvidar"){if(parar){parar();parar=null}
+    try{localStorage.removeItem("codigo")}catch(x){}
+    document.getElementById("cod").value="";document.getElementById("segres").innerHTML="";aviso("Pedido quitado ✓");return}
   if(a==="cerrarseg"){document.getElementById("seg").close();return}
   if(a==="cerrar"){document.getElementById("visor").close();return}
   if(a==="talla"||a==="color"){sel[p][a]=t.dataset.v;drawGrid();return}
@@ -418,7 +431,7 @@ db.collection("productos").where("visible","==",true).onSnapshot(function(snap){
   // Enlace compartido: baja hasta ese producto una sola vez.
   if(destacado&&!visto&&prod(destacado)){visto=true;setTimeout(function(){var el=document.getElementById("p-"+destacado);if(el)el.scrollIntoView({block:"center"})},100)}
   var antes=cart.length;cart=cart.filter(function(i){return prod(i.pid)});if(cart.length!==antes)saveCart();
-  drawGrid();drawCart();
+  drawGrid();drawCart();pintarFotos();
 },function(){document.getElementById("grid").innerHTML='<p class="empty">No se pudo cargar el catálogo. Recarga la página.</p>'});
 drawCart();
 })();
