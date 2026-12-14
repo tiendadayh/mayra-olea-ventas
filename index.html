@@ -236,6 +236,28 @@ function cap(s){s=String(s).trim().replace(/\s+/g," ").toLocaleLowerCase("es");r
 function talla(s){s=String(s).trim();return /^(x*ch|m|x*g|x*s|x*l)$/i.test(s)?s.toUpperCase():cap(s)}
 var PASOS=[["nuevo","Enviado, falta tu anticipo"],["anticipo_pagado","Aceptado, anticipo recibido"],["pedido_proveedor","Pedido al proveedor"],["en_camino","Ya llegó"],["entregado","Entregado"]], parar=null;
 // Muestra la foto de cada producto del pedido que se está consultando.
+function cajaComprobante(c){
+  if(enviados[c])return'<p class="ok" role="status">Comprobante enviado ✓ Mayra lo revisará.</p>';
+  return'<div class="field"><label for="comp-'+c+'">Sube la foto o captura de tu transferencia</label><input id="comp-'+c+'" type="file" accept="image/*" data-comp="'+c+'"><div role="status"></div></div>';
+}
+var enviados={};
+// Reduce la imagen para que pese poco antes de guardarla.
+function subirComprobante(input){
+  var f=input.files[0],c=input.dataset.comp,est=input.nextElementSibling;if(!f||!db)return;
+  var falla=function(){input.disabled=false;est.innerHTML='<p class="err">No se pudo subir. Mándalo por WhatsApp.</p>'};
+  input.disabled=true;est.textContent="Subiendo…";
+  var url=URL.createObjectURL(f),img=new Image();
+  img.onerror=falla;
+  img.onload=function(){
+    var s=Math.min(1,1100/Math.max(img.width,img.height)),cv=document.createElement("canvas");
+    cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cv.getContext("2d").drawImage(img,0,0,cv.width,cv.height);URL.revokeObjectURL(url);
+    var q=.85,d=cv.toDataURL("image/jpeg",q);while(d.length>700000&&q>.35){q-=.1;d=cv.toDataURL("image/jpeg",q)}
+    db.collection("comprobantes").doc(c).set({img:d,creado:firebase.firestore.FieldValue.serverTimestamp()})
+      .then(function(){enviados[c]=true;input.parentNode.outerHTML=cajaComprobante(c)}).catch(falla);
+  };
+  img.src=url;
+}
+document.addEventListener("change",function(e){if(e.target.dataset.comp)subirComprobante(e.target)});
 function pintarFotos(){
   var c=document.getElementById("segfotos");if(!c)return;
   var n=c.dataset.r.split(", ").map(function(t){return t.replace(/^\d+ × /,"").toLowerCase()});
@@ -258,7 +280,8 @@ function buscar(c){
     if(x.estado==="cancelado"){r.innerHTML='<p class="err">Este pedido fue cancelado. Escríbenos si tienes dudas.</p>';return}
     var n=PASOS.map(function(p){return p[0]}).indexOf(x.estado);
     r.innerHTML='<div class="segfotos" id="segfotos" data-r="'+esc(x.resumen||"")+'"></div><p>'+esc(x.resumen||"")+'</p><ol class="linea">'+PASOS.map(function(p,i){return'<li class="'+(i<=n?"hecho":"")+'"'+(i===n?' aria-current="step"':'')+'>'+p[1]+'</li>'}).join("")+'</ol><p>Total: <strong>'+m(x.total||0)+'</strong><br>Por pagar: <strong>'+m((x.total||0)-(x.pagado||0))+'</strong></p>';
-  if(x.estado==="entregado")r.insertAdjacentHTML("beforeend",'<button class="btn alt" type="button" data-a="olvidar">Quitar de mi lista</button>');
+  if(x.estado==="nuevo")r.insertAdjacentHTML("beforeend",'<p>¿Diste tu anticipo por transferencia?</p>'+cajaComprobante(c));
+    if(x.estado==="entregado")r.insertAdjacentHTML("beforeend",'<button class="btn alt" type="button" data-a="olvidar">Quitar de mi lista</button>');
     pintarFotos();
   },function(){r.innerHTML='<p class="err">No se pudo consultar. Intenta más tarde.</p>'});
 }
@@ -340,7 +363,8 @@ function drawCart(){
     if(okMsg.pago==="transferencia"){
       [["Banco","banco"],["A nombre de","titular"],["CLABE","clabe"],["Tarjeta","tarjeta"]].forEach(function(f){
         if(PAGO[f[1]])datos+=dato(f[0],PAGO[f[1]])});
-      datos=datos?'<p><strong>Datos para tu transferencia</strong></p>'+datos+dato("Concepto",okMsg.id)+'<p>Después manda tu comprobante por WhatsApp.</p>':'<p>Te mandaremos por WhatsApp los datos para transferir.</p>';
+      datos=datos?'<p><strong>Datos para tu transferencia</strong></p>'+datos+dato("Concepto",okMsg.id):'<p>Te mandaremos por WhatsApp los datos para transferir.</p>';
+      datos+=cajaComprobante(okMsg.id);
     }else datos='<p>Pagas el anticipo en <strong>efectivo</strong>. Acordamos por WhatsApp dónde entregarlo.</p>';
     var enviar=numero?'<a class="btn wapp" target="_blank" rel="noopener" href="https://wa.me/52'+numero.slice(-10)+'?text='+encodeURIComponent(okMsg.texto)+'">Avisar a Mayra por WhatsApp</a>':"";
     c.innerHTML='<h2>¡Pedido enviado!</h2><div class="ok" role="status">Tu código de seguimiento:<br><span class="codigo">'+esc(okMsg.id)+'</span><p>Guárdalo o toma captura.</p><p>Anticipo a pagar: <strong>'+m(okMsg.anticipo)+'</strong></p><p>Resto en la entrega: <strong>'+m(okMsg.resto)+'</strong></p>'+datos+'<p><strong>Tu pedido se acepta cuando recibamos tu anticipo.</strong></p><p>Si es bajo pedido, tarda de 10 a 15 días aproximadamente.</p></div>'+enviar+'<button class="btn alt" type="button" data-a="seguir" data-v="'+esc(okMsg.id)+'">Ver avance</button><button class="btn alt" type="button" data-a="nuevo">Hacer otro pedido</button>';

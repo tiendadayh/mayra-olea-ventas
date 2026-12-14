@@ -272,7 +272,9 @@ function drawPedidos(){
     h+='<div class="note">'+fecha(o.t)+' · WhatsApp '+esc(o.telefono)+'</div><div class="acts">';
     h+='<a class="btn alt sm" href="https://wa.me/'+esc(tel)+'" target="_blank" rel="noopener">Abrir WhatsApp</a>';
     mensajes(o).forEach(function(x){h+='<a class="btn alt sm" href="https://wa.me/'+esc(tel)+'?text='+encodeURIComponent(x[1])+'" target="_blank" rel="noopener">'+x[0]+'</a>'});
-    if(sig)h+='<button class="btn sm" type="button" data-a="estado" data-o="'+esc(o.id)+'" data-v="'+sig[0]+'">'+sig[1]+'</button>';
+    if(o.forma!=="efectivo")h+='<button class="btn alt sm" type="button" data-a="comp" data-o="'+esc(o.id)+'">Ver comprobante</button>';
+    if(o.estado==="nuevo")[["transferencia","Recibí anticipo por transferencia"],["efectivo","Recibí anticipo en efectivo"]].forEach(function(f){h+='<button class="btn sm" type="button" data-a="aceptar" data-f="'+f[0]+'" data-o="'+esc(o.id)+'">'+f[1]+'</button>'});
+    else if(sig)h+='<button class="btn sm" type="button" data-a="estado" data-o="'+esc(o.id)+'" data-v="'+sig[0]+'">'+sig[1]+'</button>';
     if(o.estado==="nuevo")h+='<button class="btn sm danger" type="button" data-a="rechazar" data-o="'+esc(o.id)+'">Rechazar y borrar</button>';
     else if(o.estado!=="entregado"&&o.estado!=="cancelado")h+='<button class="btn sm danger" type="button" data-a="estado" data-o="'+esc(o.id)+'" data-v="cancelado">Cancelar</button>';
     if(o.oculto)h+='<button class="btn sm alt" type="button" data-a="ocultar" data-o="'+esc(o.id)+'">Regresar a la lista</button>';
@@ -335,7 +337,14 @@ document.addEventListener("click",function(e){
   if(e.target.id==="salir"){auth.signOut();return}
   var t=e.target.closest("[data-v],[data-a]");if(!t)return;
   var a=t.dataset.a;
-  if(a==="estado"&&t.dataset.v==="anticipo_pagado"){var n=pedidos.filter(function(x){return x.id===t.dataset.o})[0];if(n&&!confirm("¿Ya recibiste el anticipo de "+m(n.anticipo)+" de "+n.nombre+"?"))return}
+  if(a==="aceptar"){var n=pedidos.filter(function(x){return x.id===t.dataset.o})[0],f=t.dataset.f;
+    if(!n||!confirm("¿Ya recibiste el anticipo de "+m(n.anticipo)+" de "+n.nombre+" en "+f+"?"))return;
+    db.collection("pedidos").doc(n.id).update({estado:"anticipo_pagado",pagado:n.anticipo,forma_pago:f}).then(function(){seguir(n,"anticipo_pagado",n.anticipo)}).catch(function(){alert("No se pudo cambiar el estado. Revisa tu conexión y las reglas de Firestore.")});return}
+  if(a==="comp"){
+    db.collection("comprobantes").doc(t.dataset.o.slice(0,8).toUpperCase()).get().then(function(d){
+      if(!d.exists){alert("Este pedido no tiene comprobante subido. Revisa tu WhatsApp.");return}
+      var im=document.getElementById("visorimg");im.src=d.data().img;im.alt="Comprobante de pago";document.getElementById("visor").showModal();
+    }).catch(function(){alert("No se pudo abrir el comprobante. Revisa las reglas de Firestore.")});return}
   if(a==="lista"){
     var txt=listaProveedor(),manual=function(){prompt("Copia la lista:",txt)};
     if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){t.textContent="Lista copiada ✓"},manual);else manual();
@@ -351,7 +360,7 @@ document.addEventListener("click",function(e){
     db.collection("pedidos").doc(q.id).update({oculto:!q.oculto}).catch(function(){alert("No se pudo cambiar la lista. Revisa tu conexión.")});return}
   if(a==="rechazar"){var r=pedidos.filter(function(x){return x.id===t.dataset.o})[0];if(!r||!confirm("¿Borrar el pedido de "+r.nombre+"? No se puede recuperar."))return;
     var seg=db.collection("seguimiento").doc(r.id.slice(0,8).toUpperCase());
-    db.collection("pedidos").doc(r.id).delete().then(function(){seg.delete().catch(function(){})})
+    db.collection("pedidos").doc(r.id).delete().then(function(){seg.delete().catch(function(){});db.collection("comprobantes").doc(r.id.slice(0,8).toUpperCase()).delete().catch(function(){})})
     .catch(function(){db.collection("pedidos").doc(r.id).update({estado:"cancelado"}).then(function(){seguir(r,"cancelado",r.pagado)}).catch(function(){alert("No se pudo rechazar. Revisa tu conexión.")})});return}
   if(a==="estado"){var o=pedidos.filter(function(x){return x.id===t.dataset.o})[0],est=t.dataset.v;if(!o)return;
     var pagado=est==="entregado"?o.total:(est==="anticipo_pagado"||est==="pedido_proveedor"||est==="en_camino")?o.anticipo:o.pagado;
