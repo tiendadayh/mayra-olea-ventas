@@ -142,7 +142,7 @@ input,select{font-size:16px!important}
 .top{position:static;margin:0 -10px;padding:.7rem 10px}
 .top .wrap{flex-direction:column;align-items:stretch;gap:.6rem}
 .brand{justify-content:center}h1{font-size:1.2rem}
-.tabs{display:grid;grid-template-columns:1fr 1fr}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr)}
 .top .wrap>span{display:grid;grid-template-columns:1fr 1fr;gap:.4rem;align-items:center;text-align:center}
 .top .btn{min-height:2.5rem}
 .kpis{grid-template-columns:1fr 1fr;gap:.5rem}.kpi{padding:.6rem .7rem}.kpi .n{font-size:1.25rem}
@@ -163,6 +163,7 @@ input,select{font-size:16px!important}
   <div class="brand"><i aria-hidden="true"></i><h1>Mayra Olea Ventas</h1></div>
   <nav class="tabs" role="tablist" id="tabs" hidden>
     <button class="tab" role="tab" id="tab-pedidos" data-v="pedidos">Pedidos<b id="nuevos" hidden>0</b></button>
+    <button class="tab" role="tab" id="tab-ventas" data-v="ventas">Ventas</button>
     <button class="tab" role="tab" id="tab-productos" data-v="productos">Productos</button>
   </nav>
   <span><a class="note" href="index.html" target="_blank" rel="noopener">Ver la tienda</a> <button class="btn alt sm" id="abrirajustes" type="button" hidden>Contacto y pagos</button> <button class="btn alt sm" type="button" data-avisos>Activar avisos</button> <button class="btn alt sm" id="salir" type="button" hidden>Salir</button></span>
@@ -265,12 +266,19 @@ function drawMinimo(){
   var n=porPedir().reduce(function(a,o){return a+piezas(o)},0),listo=n>=MINIMO;
   return '<div class="box minimo"><div class="row"><h3>Para pedir al proveedor</h3><strong>'+n+' de '+MINIMO+' piezas</strong></div><progress max="'+MINIMO+'" value="'+Math.min(n,MINIMO)+'" aria-label="Piezas juntadas"></progress><div class="row"><span class="note">'+(listo?"¡Ya juntaste el mínimo!":"Faltan "+(MINIMO-n)+". Solo cuentan pedidos con anticipo pagado.")+'</span>'+(n?'<button class="btn alt sm" type="button" data-a="lista">Copiar lista</button>':"")+(listo?'<button class="btn sm" type="button" data-a="pedirtodo">Marcar todo como pedido</button>':"")+'</div></div>';
 }
-function drawPedidos(){
-  // Lo que no has aceptado no cuenta como venta.
-  var vivos=pedidos.filter(function(o){return o.estado!=="cancelado"&&o.estado!=="nuevo"});
+function drawVentas(){
+  var vivos=pedidos.filter(function(o){return o.estado!=="cancelado"&&o.estado!=="nuevo"&&!o.cerrado});
   var abiertos=vivos.filter(function(o){return o.estado!=="entregado"}).length;
   var vendido=vivos.reduce(function(a,o){return a+o.total},0),cobrado=vivos.reduce(function(a,o){return a+o.pagado},0);
-  var h='<div class="kpis"><div class="kpi"><div class="n">'+abiertos+'</div><div class="t">pedidos abiertos</div></div><div class="kpi"><div class="n">'+m(vendido)+'</div><div class="t">vendido</div></div><div class="kpi"><div class="n">'+m(cobrado)+'</div><div class="t">cobrado</div></div><div class="kpi"><div class="n">'+m(vendido-cobrado)+'</div><div class="t">por cobrar</div></div></div>';
+  var h='<div class="kpis">'+[[m(vendido),"vendido"],[m(cobrado),"cobrado"],[m(vendido-cobrado),"por cobrar"],[abiertos,"pedidos abiertos"]].map(function(k){return'<div class="kpi"><div class="n">'+k[0]+'</div><div class="t">'+k[1]+'</div></div>'}).join("")+'</div><div class="acts" style="margin-top:1rem"><button class="btn danger sm" type="button" data-a="reiniciar">Reiniciar ventas a 0</button></div><div class="orders">';
+  if(!vivos.length)h+='<p class="empty">Todavía no hay ventas. Aparecen al aceptar un pedido.</p>';
+  vivos.forEach(function(o){
+    h+='<div class="box"><div class="row"><strong>'+esc(o.nombre)+'</strong><strong>'+m(o.total)+'</strong></div><div class="note">'+o.items.map(function(i){return esc(i.cantidad+" × "+i.nombre)}).join(", ")+'</div><div class="row"><span class="note">'+fecha(o.t)+' · '+esc(ESTADOS[o.estado]||o.estado)+'</span><span class="note">Cobrado '+m(o.pagado)+'</span></div></div>';
+  });
+  return h+'</div>';
+}
+function drawPedidos(){
+  var h="";
   h+=drawMinimo();
   h+='<div class="filters">';
   var porAceptar=pedidos.filter(function(o){return o.estado==="nuevo"}).length;
@@ -329,8 +337,9 @@ function drawProductos(){
 function draw(){
   if(!logged)return;
   document.getElementById("tab-pedidos").setAttribute("aria-selected",view==="pedidos");
+  document.getElementById("tab-ventas").setAttribute("aria-selected",view==="ventas");
   document.getElementById("tab-productos").setAttribute("aria-selected",view==="productos");
-  document.getElementById("app").innerHTML=view==="pedidos"?drawPedidos():drawProductos();
+  document.getElementById("app").innerHTML=view==="pedidos"?drawPedidos():view==="ventas"?drawVentas():drawProductos();
 }
 
 // Reduce la foto a 800 px para que pese poco y cargue rápido.
@@ -374,8 +383,8 @@ function suscribir(){
     });
   },function(){}));
   unsubs.push(db.collection("pedidos").onSnapshot(function(s){
-    pedidos=s.docs.map(function(d){var x=d.data();return{id:d.id,nombre:x.nombre||"",telefono:x.telefono||"",items:x.items||[],total:x.total||0,anticipo:x.anticipo||0,pagado:x.pagado||0,estado:x.estado||"nuevo",forma:x.forma_pago||"",oculto:!!x.oculto,t:ms(x.creado)}}).sort(function(a,b){return b.t-a.t});
-    badge();if(view==="pedidos")draw();
+    pedidos=s.docs.map(function(d){var x=d.data();return{id:d.id,nombre:x.nombre||"",telefono:x.telefono||"",items:x.items||[],total:x.total||0,anticipo:x.anticipo||0,pagado:x.pagado||0,estado:x.estado||"nuevo",forma:x.forma_pago||"",oculto:!!x.oculto,cerrado:!!x.cerrado,t:ms(x.creado)}}).sort(function(a,b){return b.t-a.t});
+    badge();if(view!=="productos")draw();
   },function(){document.getElementById("app").innerHTML='<p class="empty">No se pudieron leer los pedidos. Revisa las reglas de Firestore.</p>'}));
   unsubs.push(db.collection("productos").onSnapshot(function(s){
     productos=s.docs.filter(function(d){return d.id!=="_config"}).map(function(d){var x=d.data();return{id:d.id,nombre:x.nombre||"",precio:x.precio||0,tallas:x.tallas||[],colores:x.colores||[],foto:x.foto||"",inmediata:!!x.inmediata,categoria:x.categoria||"",visible:x.visible!==false,t:ms(x.creado)}}).sort(function(a,b){return b.t-a.t});
@@ -407,6 +416,15 @@ document.addEventListener("click",function(e){
   if(a==="filtro"){filtro=t.dataset.v;draw();return}
   if(a==="foto"){var p=productos.filter(function(x){return x.id===t.dataset.p})[0];if(!p)return;
     var im=document.getElementById("visorimg");im.src=p.foto;im.alt=p.nombre;document.getElementById("visor").showModal();return}
+  if(a==="reiniciar"){
+    var hechos=pedidos.filter(function(o){return o.estado==="entregado"&&!o.cerrado});
+    if(!hechos.length){alert("No hay ventas entregadas que reiniciar.");return}
+    var suma=hechos.reduce(function(a,o){return a+o.total},0);
+    if(!confirm("Se reiniciarán "+hechos.length+" ventas entregadas ("+m(suma)+"). Anota el total antes si lo necesitas. ¿Continuar?"))return;
+    for(var k=0;k<hechos.length;k+=400){var lote=db.batch();
+      hechos.slice(k,k+400).forEach(function(o){lote.update(db.collection("pedidos").doc(o.id),{cerrado:true,oculto:true})});
+      lote.commit().catch(function(){alert("No se pudo reiniciar. Revisa tu conexión.")})}
+    return}
   if(a==="ocultar"){var q=pedidos.filter(function(x){return x.id===t.dataset.o})[0];if(!q)return;
     db.collection("pedidos").doc(q.id).update({oculto:!q.oculto}).catch(function(){alert("No se pudo cambiar la lista. Revisa tu conexión.")});return}
   if(a==="rechazar"){var r=pedidos.filter(function(x){return x.id===t.dataset.o})[0];if(!r||!confirm("¿Borrar el pedido de "+r.nombre+"? No se puede recuperar."))return;
