@@ -176,6 +176,9 @@ body{padding-left:10px;padding-right:10px}.top{margin:0 -10px;padding-left:10px;
 .cbody{padding:.6rem .7rem .7rem;gap:.45rem}h3{font-size:.98rem}
 .chip{padding:.2rem .6rem;font-size:.8rem}.card .btn{padding:.45rem .8rem}
 }
+.dato{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin:.5rem 0;color:var(--ink);background:var(--surface);border-radius:10px;padding:.45rem .7rem;overflow-wrap:anywhere}
+.wapp{display:block;text-align:center;text-decoration:none;background:#146c49;color:#fff}
+.card.destacado{outline:3px solid var(--accent);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -196,7 +199,7 @@ body{padding-left:10px;padding-right:10px}.top{margin:0 -10px;padding-left:10px;
 <div class="toast" id="toast" role="status" hidden>Agregado ✓</div>
 <dialog id="seg" aria-labelledby="segt"><h2 id="segt">Seguir mi pedido</h2>
 <form id="segform" novalidate><div class="field"><label for="cod">Código de tu pedido</label><input id="cod" maxlength="8" autocomplete="off"></div><button class="btn" type="submit">Ver avance</button></form>
-<div id="segres" role="status"></div><button class="btn alt" type="button" data-a="cerrarseg">Cerrar</button></dialog>
+<div id="segres" role="status"></div><button class="btn alt" type="button" data-a="cerrarseg">Ver productos</button></dialog>
 <dialog id="visor" aria-label="Foto del producto"><img id="visorimg" alt=""><button class="btn" type="button" data-a="cerrar">Cerrar</button></dialog>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -216,6 +219,14 @@ var firebaseConfig = {
 var NOMBRE_TIENDA = "Mayra Olea Ventas";   // <- cambia aquí el nombre de tu tienda
 
 var WHATSAPP = "";   // <- número de Mayra, 10 dígitos. Ej: "7441234567" (vacío = sin botón)
+
+// ===== DATOS PARA TRANSFERENCIA (lo que dejes vacío no se muestra) =====
+var PAGO = {
+  banco: "",     // Ej: "BBVA"
+  titular: "",   // nombre de quien recibe
+  clabe: "",     // CLABE de 18 dígitos
+  tarjeta: ""    // número de tarjeta (opcional)
+};
 
 (function(){
 function cap(s){s=String(s).trim().replace(/\s+/g," ").toLocaleLowerCase("es");return s.charAt(0).toLocaleUpperCase("es")+s.slice(1)}
@@ -241,12 +252,17 @@ function buscar(c){
     r.innerHTML='<p>'+esc(x.resumen||"")+'</p><ol class="linea">'+PASOS.map(function(p,i){return'<li class="'+(i<=n?"hecho":"")+'"'+(i===n?' aria-current="step"':'')+'>'+p[1]+'</li>'}).join("")+'</ol><p>Total: <strong>'+m(x.total||0)+'</strong><br>Por pagar: <strong>'+m((x.total||0)-(x.pagado||0))+'</strong></p>';
   },function(){r.innerHTML='<p class="err">No se pudo consultar. Intenta más tarde.</p>'});
 }
-var filtro="todo", cartVisible=false, avisoT;
+var destacado=new URLSearchParams(location.search).get("p"), visto=false, filtro="todo", cartVisible=false, avisoT;
 var FILTROS=[["todo","Todo"],["ropa","Ropa"],["calzado","Calzado"],["ya","Entrega inmediata"]];
 // Si un producto no tiene categoría, las tallas numéricas se toman como calzado.
 function categoria(x){return x.categoria||((x.tallas||[]).some(function(t){return /^[1-3]\d(\.5)?$/.test(t)})?"calzado":"ropa")}
-var numero=WHATSAPP.replace(/\D/g,"");
-if(numero){var wa=document.getElementById("wa");wa.href="https://wa.me/52"+numero.slice(-10)+"?text="+encodeURIComponent("Hola, tengo una pregunta sobre un producto.");wa.hidden=false}
+var numero="";
+function ponerContacto(n){
+  numero=String(n||"").replace(/\D/g,"");
+  var wa=document.getElementById("wa");wa.hidden=!numero;
+  if(numero)wa.href="https://wa.me/52"+numero.slice(-10)+"?text="+encodeURIComponent("Hola, tengo una pregunta sobre un producto.");
+}
+ponerContacto(WHATSAPP);
 document.getElementById("como").open=window.matchMedia("(min-width:561px)").matches;
 function aviso(txt){var av=document.getElementById("toast");av.textContent=txt;av.hidden=false;clearTimeout(avisoT);avisoT=setTimeout(function(){av.hidden=true},1600)}
 function verPedido(v){document.getElementById("panel").hidden=!v;document.getElementById("fondo").hidden=!v}
@@ -256,7 +272,7 @@ function drawBarra(){
   b.hidden=!ver;b.textContent="Ver mi pedido · "+m(total());document.body.classList.toggle("conbarra",ver);
 }
 if(window.IntersectionObserver)new IntersectionObserver(function(e){cartVisible=e[0].isIntersecting;drawBarra()}).observe(document.getElementById("cart"));
-var productos=[], sel={}, cart=[], pct=50, okMsg=null, db=null;
+var productos=[], sel={}, cart=[], pct=50, pago="transferencia", okMsg=null, db=null;
 var mx=new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",maximumFractionDigits:0});
 function m(n){return mx.format(n)}
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
@@ -278,10 +294,31 @@ function drawGrid(){
     var tallas=p.tallas.length?'<div><div class="lbl">Talla</div><div class="chips">'+p.tallas.map(function(t){return'<button class="chip" type="button" aria-pressed="'+(t===s.talla)+'" data-a="talla" data-p="'+esc(p.id)+'" data-v="'+esc(t)+'">'+esc(t)+'</button>'}).join("")+'</div></div>':"";
     var colores=p.colores.length?'<div><div class="lbl">Color</div><div class="chips">'+p.colores.map(function(c){return'<button class="chip" type="button" aria-pressed="'+(c===s.color)+'" data-a="color" data-p="'+esc(p.id)+'" data-v="'+esc(c)+'">'+esc(c)+'</button>'}).join("")+'</div></div>':"";
     var caja=p.foto?'<button class="foto" type="button" data-a="zoom" data-p="'+esc(p.id)+'" aria-label="Ver foto grande de '+esc(p.nombre)+'">'+foto+'</button>':'<div class="foto">'+foto+'</div>';
-    return '<article class="card">'+(p.nuevo?'<span class="nuevo">Nuevo</span>':'')+caja+'<div class="cbody"><div class="row"><h3>'+esc(p.nombre)+'</h3><span class="price">'+m(p.precio)+'</span></div>'+
+    return '<article id="p-'+esc(p.id)+'" class="card'+(p.id===destacado?' destacado':'')+'">'+(p.nuevo?'<span class="nuevo">Nuevo</span>':'')+caja+'<div class="cbody"><div class="row"><h3>'+esc(p.nombre)+'</h3><span class="price">'+m(p.precio)+'</span></div>'+
       (p.inmediata?'<span class="badge ok">Entrega inmediata</span>':'<span class="badge">Bajo pedido</span>')+tallas+colores+
-      '<button class="btn" type="button" data-a="add" data-p="'+esc(p.id)+'" style="margin-top:auto">Agregar</button></div></article>';
+      '<button class="btn" type="button" data-a="add" data-p="'+esc(p.id)+'" style="margin-top:auto">Agregar</button><button class="btn alt" type="button" data-a="compartir" data-p="'+esc(p.id)+'">Compartir</button></div></article>';
   }).join("");
+}
+
+function dato(n,v){return'<div class="dato"><span>'+n+'<br><strong>'+esc(v)+'</strong></span><button class="btn alt sm" type="button" data-a="copiar" data-v="'+esc(v)+'">Copiar</button></div>'}
+function copiar(txt,ok){
+  var falla=function(){prompt("Copia este texto:",txt)};
+  if(!navigator.clipboard)return falla();
+  navigator.clipboard.writeText(txt).then(function(){aviso(ok)},falla);
+}
+function compartir(p){
+  var url=location.origin+location.pathname+"?p="+encodeURIComponent(p.id);
+  var texto=p.nombre+" · "+m(p.precio)+"\nPídelo aquí: "+url;
+  if(!navigator.share)return copiar(texto,"Enlace copiado ✓");
+  var datos={text:texto};
+  // Si la foto está guardada en el producto, se comparte junto con el texto.
+  try{
+    var f=p.foto.match(/^data:(image\/(\w+));base64,(.+)$/);
+    if(f){var b=atob(f[3]),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+      var img=new File([u],"producto."+f[2],{type:f[1]});
+      if(navigator.canShare&&navigator.canShare({files:[img]}))datos.files=[img]}
+  }catch(e){}
+  navigator.share(datos).catch(function(e){if(e.name!=="AbortError")copiar(texto,"Enlace copiado ✓")});
 }
 
 function drawCart(){
@@ -289,7 +326,14 @@ function drawCart(){
   document.getElementById("cartn").textContent=cart.reduce(function(a,i){return a+i.qty},0);
   var c=document.getElementById("cart"), t=total();
   if(okMsg){
-    c.innerHTML='<h2>¡Pedido enviado!</h2><div class="ok" role="status">Tu código de seguimiento:<br><span class="codigo">'+esc(okMsg.id)+'</span><p>Guárdalo o toma captura.</p><p>Anticipo a pagar: <strong>'+m(okMsg.anticipo)+'</strong></p><p>Resto en la entrega: <strong>'+m(okMsg.resto)+'</strong></p><p>Te escribiremos por WhatsApp con los datos para pagar el anticipo.</p><p>Si es bajo pedido, tarda de 10 a 15 días aproximadamente. Te avisamos 1 o 2 días antes para acordar el lugar de entrega.</p></div><button class="btn" type="button" data-a="seguir" data-v="'+esc(okMsg.id)+'">Ver avance</button><button class="btn alt" type="button" data-a="nuevo">Hacer otro pedido</button>';
+    var datos="";
+    if(okMsg.pago==="transferencia"){
+      [["Banco","banco"],["A nombre de","titular"],["CLABE","clabe"],["Tarjeta","tarjeta"]].forEach(function(f){
+        if(PAGO[f[1]])datos+=dato(f[0],PAGO[f[1]])});
+      datos=datos?'<p><strong>Datos para tu transferencia</strong></p>'+datos+dato("Concepto",okMsg.id)+'<p>Después manda tu comprobante por WhatsApp.</p>':'<p>Te mandaremos por WhatsApp los datos para transferir.</p>';
+    }else datos='<p>Pagas el anticipo en <strong>efectivo</strong>. Acordamos por WhatsApp dónde entregarlo.</p>';
+    var enviar=numero?'<a class="btn wapp" target="_blank" rel="noopener" href="https://wa.me/52'+numero.slice(-10)+'?text='+encodeURIComponent(okMsg.texto)+'">Avisar a Mayra por WhatsApp</a>':"";
+    c.innerHTML='<h2>¡Pedido enviado!</h2><div class="ok" role="status">Tu código de seguimiento:<br><span class="codigo">'+esc(okMsg.id)+'</span><p>Guárdalo o toma captura.</p><p>Anticipo a pagar: <strong>'+m(okMsg.anticipo)+'</strong></p><p>Resto en la entrega: <strong>'+m(okMsg.resto)+'</strong></p>'+datos+'<p>Si es bajo pedido, tarda de 10 a 15 días aproximadamente.</p></div>'+enviar+'<button class="btn alt" type="button" data-a="seguir" data-v="'+esc(okMsg.id)+'">Ver avance</button><button class="btn alt" type="button" data-a="nuevo">Hacer otro pedido</button>';
     return;
   }
   var h='<h2>Mi pedido</h2>';
@@ -299,7 +343,10 @@ function drawCart(){
   h+='<div class="tot big"><span>Total</span><span>'+m(t)+'</span></div><fieldset class="opts"><legend class="lbl">¿Cuánto das de anticipo?</legend>';
   [[50,"La mitad"],[75,"75%"],[100,"Pago completo"]].forEach(function(o){
     h+='<label class="opt"><input type="radio" name="pct" value="'+o[0]+'"'+(pct===o[0]?" checked":"")+'><span>'+o[1]+'</span><span>'+m(Math.ceil(t*o[0]/100))+'</span></label>'});
-  h+='</fieldset><div class="tot"><span>Resto en la entrega</span><span>'+m(t-Math.ceil(t*pct/100))+'</span></div>';
+  h+='</fieldset><div class="tot"><span>Resto en la entrega</span><span>'+m(t-Math.ceil(t*pct/100))+'</span></div><fieldset class="opts"><legend class="lbl">¿Cómo das el anticipo?</legend>';
+  [["transferencia","Transferencia"],["efectivo","Efectivo"]].forEach(function(o){
+    h+='<label class="opt"><input type="radio" name="pago" value="'+o[0]+'"'+(pago===o[0]?" checked":"")+'>'+o[1]+'</label>'});
+  h+='</fieldset>';
   h+='<form id="form" class="opts" novalidate><div class="field"><label for="nom">Tu nombre</label><input id="nom" autocomplete="name" maxlength="80"></div><div class="field"><label for="tel">WhatsApp</label><input id="tel" inputmode="tel" autocomplete="tel" maxlength="20"></div><div class="err" id="err" role="alert"></div><button class="btn" type="submit">Enviar pedido</button></form>';
   c.innerHTML=h;
 }
@@ -310,6 +357,8 @@ document.addEventListener("click",function(e){
   var a=t.dataset.a,p=t.dataset.p;
   if(a==="filtro"){filtro=t.dataset.v;drawGrid();return}
   if(a==="zoom"){var x=prod(p),im=document.getElementById("visorimg");im.src=x.foto;im.alt=x.nombre;document.getElementById("visor").showModal();return}
+  if(a==="compartir"){compartir(prod(p));return}
+  if(a==="copiar"){copiar(t.dataset.v,"Copiado ✓");return}
   if(a==="cerrarcart"){verPedido(false);return}
   if(a==="seguir"){abrirSeg(t.dataset.v);return}
   if(a==="cerrarseg"){document.getElementById("seg").close();return}
@@ -324,7 +373,9 @@ document.addEventListener("click",function(e){
   if(a==="nuevo"){okMsg=null;drawCart()}
 });
 document.addEventListener("change",function(e){
-  if(e.target.name!=="pct")return;pct=+e.target.value;
+  if(e.target.name==="pct")pct=+e.target.value;
+  else if(e.target.name==="pago")pago=e.target.value;
+  else return;
   var a=document.getElementById("nom").value,b=document.getElementById("tel").value;drawCart();
   document.getElementById("nom").value=a;document.getElementById("tel").value=b;
 });
@@ -339,10 +390,13 @@ document.addEventListener("submit",function(e){
   if(!items.length){err.textContent="Tu pedido está vacío.";return}
   var t=items.reduce(function(a,i){return a+i.precio*i.cantidad},0),ant=Math.ceil(t*pct/100);
   err.textContent="";btn.disabled=true;
-  db.collection("pedidos").add({nombre:nom,telefono:tel,items:items,total:t,anticipo:ant,pagado:0,estado:"nuevo",creado:firebase.firestore.FieldValue.serverTimestamp()})
+  var pedido={nombre:nom,telefono:tel,items:items,total:t,anticipo:ant,pagado:0,estado:"nuevo",creado:firebase.firestore.FieldValue.serverTimestamp()},forma=pago;
+  db.collection("pedidos").add(Object.assign({forma_pago:forma},pedido))
+  .catch(function(x){if(x.code==="permission-denied")return db.collection("pedidos").add(pedido);throw x})
   .then(function(ref){
     var c=ref.id.slice(0,8).toUpperCase(), res=items.map(function(i){return i.cantidad+" × "+i.nombre}).join(", ");
-    okMsg={id:c,anticipo:ant,resto:t-ant};cart=[];saveCart();drawCart();
+    var texto="Hola Mayra, hice un pedido.\nCódigo: "+c+"\nNombre: "+nom+"\n\n"+items.map(function(i){return"• "+i.cantidad+" × "+i.nombre+(i.color?", "+i.color:"")+(i.talla?", talla "+i.talla:"")}).join("\n")+"\n\nTotal: "+m(t)+"\nAnticipo: "+m(ant)+" en "+forma;
+    okMsg={id:c,anticipo:ant,resto:t-ant,pago:forma,texto:texto};cart=[];saveCart();drawCart();
     try{localStorage.setItem("codigo",c)}catch(x){}
     db.collection("seguimiento").doc(c).set({estado:"nuevo",resumen:res,total:t,pagado:0}).catch(function(x){console.error("Seguimiento:",x)});
   })
@@ -355,9 +409,14 @@ firebase.initializeApp(firebaseConfig);
 db=firebase.firestore();
 var enlace=new URLSearchParams(location.search).get("codigo");if(enlace)abrirSeg(enlace);
 db.collection("productos").where("visible","==",true).onSnapshot(function(snap){
-  productos=snap.docs.map(function(d){var x=d.data();return{id:d.id,nombre:cap(x.nombre||""),precio:x.precio,tallas:(x.tallas||[]).map(talla),colores:(x.colores||[]).map(cap),foto:x.foto||"",inmediata:!!x.inmediata,categoria:categoria(x),nuevo:!!(x.creado&&x.creado.toMillis&&Date.now()-x.creado.toMillis()<14*864e5),t:x.creado&&x.creado.toMillis?x.creado.toMillis():Date.now()}})
+  // Los datos que se guardan en el panel mandan sobre los escritos arriba.
+  var cfg=snap.docs.filter(function(d){return d.id==="_config"})[0];
+  if(cfg){var y=cfg.data();ponerContacto(y.whatsapp||WHATSAPP);["banco","titular","clabe","tarjeta"].forEach(function(k){PAGO[k]=y[k]||""})}
+  productos=snap.docs.filter(function(d){return d.id!=="_config"}).map(function(d){var x=d.data();return{id:d.id,nombre:cap(x.nombre||""),precio:x.precio,tallas:(x.tallas||[]).map(talla),colores:(x.colores||[]).map(cap),foto:x.foto||"",inmediata:!!x.inmediata,categoria:categoria(x),nuevo:!!(x.creado&&x.creado.toMillis&&Date.now()-x.creado.toMillis()<14*864e5),t:x.creado&&x.creado.toMillis?x.creado.toMillis():Date.now()}})
     .sort(function(a,b){return b.t-a.t});
   productos.forEach(function(p){if(!sel[p.id])sel[p.id]={talla:p.tallas.length===1?p.tallas[0]:"",color:p.colores.length===1?p.colores[0]:""}});
+  // Enlace compartido: baja hasta ese producto una sola vez.
+  if(destacado&&!visto&&prod(destacado)){visto=true;setTimeout(function(){var el=document.getElementById("p-"+destacado);if(el)el.scrollIntoView({block:"center"})},100)}
   var antes=cart.length;cart=cart.filter(function(i){return prod(i.pid)});if(cart.length!==antes)saveCart();
   drawGrid();drawCart();
 },function(){document.getElementById("grid").innerHTML='<p class="empty">No se pudo cargar el catálogo. Recarga la página.</p>'});
