@@ -181,6 +181,7 @@ body{padding-left:10px;padding-right:10px}.top{margin:0 -10px;padding-left:10px;
 .card.destacado{outline:3px solid var(--accent);outline-offset:2px}
 .segfotos{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center}
 .segfotos img{width:96px;height:120px;object-fit:cover;border-radius:12px}
+#panel .seguirbtn{display:block;max-width:none;margin-top:.75rem}
 </style>
 </head>
 <body>
@@ -190,10 +191,9 @@ body{padding-left:10px;padding-right:10px}.top{margin:0 -10px;padding-left:10px;
 </div></header>
 <main class="wrap">
   <section class="banner"><h2>Ropa y calzado <em>a tu gusto</em></h2><p>Con un anticipo desde el <strong>50%</strong> apartamos tu pedido y el resto lo pagas cuando te la entregamos. Los pedidos tardan de <strong>10 a 15 días</strong> aproximadamente.</p><details class="como" id="como"><summary>¿Cómo funciona?</summary><ol class="pasos"><li><b>1</b>Elige lo que te gusta</li><li><b>2</b>Aparta con tu anticipo</li><li><b>3</b>Te avisamos 1 o 2 días antes</li><li><b>4</b>Acordamos el lugar y pagas el resto</li></ol></details></section>
-  <button class="btn alt seguirbtn" type="button" data-a="seguir">Seguir mi pedido</button>
   <div class="layout">
     <section><h2>Ropa y calzado</h2><div class="chips filtros" id="filtros" role="group" aria-label="Filtrar productos"></div><div class="grid" id="grid"><p class="empty">Cargando…</p></div></section>
-    <div id="fondo" data-a="cerrarcart" hidden></div><div id="panel" hidden><button class="btn alt sm cerrar" type="button" data-a="cerrarcart">Cerrar ✕</button><aside class="cart" id="cart" aria-label="Mi pedido"></aside></div>
+    <div id="fondo" data-a="cerrarcart" hidden></div><div id="panel" hidden><button class="btn alt sm cerrar" type="button" data-a="cerrarcart">Cerrar ✕</button><aside class="cart" id="cart" aria-label="Mi pedido"></aside><button class="btn alt seguirbtn" type="button" data-a="seguir">Seguir mi pedido</button></div>
   </div>
 </main>
 <button class="btn barra" id="barra" type="button" hidden></button>
