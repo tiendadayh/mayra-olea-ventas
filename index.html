@@ -182,6 +182,9 @@ body{padding-left:10px;padding-right:10px}.top{margin:0 -10px;padding-left:10px;
 .segfotos{display:flex;gap:.5rem;flex-wrap:wrap;justify-content:center}
 .segfotos img{width:96px;height:120px;object-fit:cover;border-radius:12px}
 #panel .seguirbtn{display:block;max-width:none;margin-top:.75rem}
+.mio{display:flex;gap:.6rem;align-items:center;width:100%;text-align:left;margin:.4rem 0;padding:.6rem;background:var(--surface);border:2px solid var(--line);border-radius:14px}
+.mio[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.mio img{width:48px;height:60px;flex:none;object-fit:cover;border-radius:8px}
 </style>
 </head>
 <body>
@@ -193,15 +196,16 @@ body{padding-left:10px;padding-right:10px}.top{margin:0 -10px;padding-left:10px;
   <section class="banner"><h2>Ropa y calzado <em>a tu gusto</em></h2><p>Con un anticipo desde el <strong>50%</strong> apartamos tu pedido y el resto lo pagas cuando te la entregamos. Los pedidos tardan de <strong>10 a 15 días</strong> aproximadamente.</p><details class="como" id="como"><summary>¿Cómo funciona?</summary><ol class="pasos"><li><b>1</b>Elige lo que te gusta</li><li><b>2</b>Aparta con tu anticipo</li><li><b>3</b>Te avisamos 1 o 2 días antes</li><li><b>4</b>Acordamos el lugar y pagas el resto</li></ol></details></section>
   <div class="layout">
     <section><h2>Ropa y calzado</h2><div class="chips filtros" id="filtros" role="group" aria-label="Filtrar productos"></div><div class="grid" id="grid"><p class="empty">Cargando…</p></div></section>
-    <div id="fondo" data-a="cerrarcart" hidden></div><div id="panel" hidden><button class="btn alt sm cerrar" type="button" data-a="cerrarcart">Cerrar ✕</button><aside class="cart" id="cart" aria-label="Mi pedido"></aside><button class="btn alt seguirbtn" type="button" data-a="seguir">Seguir mi pedido</button></div>
+    <div id="fondo" data-a="cerrarcart" hidden></div><div id="panel" hidden><button class="btn alt sm cerrar" type="button" data-a="cerrarcart">Cerrar ✕</button><aside class="cart" id="cart" aria-label="Mi pedido"></aside><button class="btn alt seguirbtn" type="button" data-a="seguir">Seguir mi pedido</button><button class="btn alt seguirbtn" type="button" data-avisos>Activar avisos</button></div>
   </div>
 </main>
 <button class="btn barra" id="barra" type="button" hidden></button>
 <a class="wa" id="wa" target="_blank" rel="noopener" hidden>WhatsApp</a>
 <div class="toast" id="toast" role="status" hidden>Agregado ✓</div>
 <dialog id="seg" aria-labelledby="segt"><h2 id="segt">Seguir mi pedido</h2>
+<div id="mispedidos"></div>
 <form id="segform" novalidate><div class="field"><label for="cod">Código de tu pedido</label><input id="cod" maxlength="8" autocomplete="off"></div><button class="btn" type="submit">Ver avance</button></form>
-<div id="segres" role="status"></div><button class="btn alt" type="button" data-a="cerrarseg">Ver productos</button></dialog>
+<div id="segres" role="status"></div><button class="btn alt sm" type="button" data-avisos>Activar avisos</button><button class="btn alt" type="button" data-a="cerrarseg">Ver productos</button></dialog>
 <dialog id="visor" aria-label="Foto del producto"><img id="visorimg" alt=""><button class="btn" type="button" data-a="cerrar">Cerrar</button></dialog>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -241,6 +245,62 @@ function cajaComprobante(c){
   return'<div class="field"><label for="comp-'+c+'">Sube la foto o captura de tu transferencia</label><input id="comp-'+c+'" type="file" accept="image/*" data-comp="'+c+'"><div role="status"></div></div>';
 }
 var enviados={};
+// ===== Avisos en el teléfono o computadora =====
+var swReg=null;
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(function(r){swReg=r}).catch(function(){});
+function notificar(titulo,texto){
+  if(navigator.vibrate)navigator.vibrate(200);
+  if(!window.Notification||Notification.permission!=="granted")return false;
+  if(swReg)swReg.showNotification(titulo,{body:texto});else try{new Notification(titulo,{body:texto})}catch(e){return false}
+  return true;
+}
+function pedirAvisos(boton){
+  if(!window.Notification){alert("Este navegador no permite avisos. En iPhone, primero agrega la página a tu pantalla de inicio.");return}
+  Notification.requestPermission().then(function(p){
+    if(p==="granted"){boton.textContent="Avisos activados ✓";setTimeout(function(){notificar("Mayra Olea Ventas","Los avisos ya están activos.")},300)}
+    else alert("Los avisos están bloqueados. Actívalos en los permisos del sitio.");
+  });
+}
+document.addEventListener("click",function(e){var b=e.target.closest("[data-avisos]");if(b)pedirAvisos(b)});
+var TEXTOS={anticipo_pagado:"Recibimos tu anticipo. Tu pedido fue aceptado.",pedido_proveedor:"Tu pedido ya se pidió al proveedor.",en_camino:"¡Tu pedido ya llegó!",entregado:"Pedido entregado. ¡Gracias por tu compra!",cancelado:"Tu pedido fue cancelado."};
+// Todos los pedidos guardados en este teléfono, del más nuevo al más viejo.
+var vig={},info={},actual="";
+function codigos(){
+  var l=[];try{l=JSON.parse(leer("codigos")||"[]")}catch(e){}
+  var u=leer("codigo");if(u&&l.indexOf(u)<0)l.unshift(u);
+  return l;
+}
+function guardar(l){try{localStorage.setItem("codigos",JSON.stringify(l));localStorage.setItem("codigo",l[0]||"")}catch(e){}}
+function recordar(c){var l=codigos();if(l.indexOf(c)<0){l.unshift(c);guardar(l)}vigilar(c)}
+// Avisa cuando cambia el estado de cualquiera de sus pedidos.
+function vigilar(c){
+  if(vig[c])return;
+  vig[c]=db.collection("seguimiento").doc(c).onSnapshot(function(d){
+    if(!d.exists)return;
+    info[c]=d.data();var e=info[c].estado,antes=leer("visto_"+c);
+    try{localStorage.setItem("visto_"+c,e)}catch(x){}
+    if(antes&&antes!==e&&TEXTOS[e]&&!notificar("Pedido "+c,TEXTOS[e]))aviso(TEXTOS[e]);
+    pintarLista();
+  },function(){delete vig[c]});
+}
+function olvidar(c){
+  if(vig[c]){vig[c]();delete vig[c]}
+  delete info[c];guardar(codigos().filter(function(x){return x!==c}));
+}
+function fotoDe(resumen){
+  var n=String(resumen||"").split(", ")[0].replace(/^\d+ × /,"").toLowerCase();
+  var p=productos.filter(function(x){return x.foto&&x.nombre.toLowerCase()===n})[0];
+  return p?'<img src="'+esc(p.foto)+'" alt="">':"";
+}
+function pintarLista(){
+  var d=document.getElementById("mispedidos");if(!d)return;
+  var l=codigos();
+  d.innerHTML=l.length?'<p><strong>Mis pedidos</strong> (toca el que quieras ver)</p>'+l.map(function(c){
+    var x=info[c],paso=x&&PASOS.filter(function(p){return p[0]===x.estado})[0];
+    var estado=x?(paso?paso[1]:"Cancelado"):"Consultando…";
+    return'<button type="button" class="mio" data-a="ver" data-v="'+esc(c)+'" aria-pressed="'+(c===actual)+'">'+(x?fotoDe(x.resumen):"")+'<span><strong>'+esc(x&&x.resumen||"Pedido")+'</strong><br><small>'+esc(c)+' · '+estado+'</small></span></button>';
+  }).join(""):"";
+}
 // Reduce la imagen para que pese poco antes de guardarla.
 function subirComprobante(input){
   var f=input.files[0],c=input.dataset.comp,est=input.nextElementSibling;if(!f||!db)return;
@@ -266,17 +326,18 @@ function pintarFotos(){
 function leer(k){try{return localStorage.getItem(k)||""}catch(e){return""}}
 function abrirSeg(c){
   var d=document.getElementById("seg");if(!d.open)d.showModal();
-  c=(c||leer("codigo")).trim().toUpperCase();document.getElementById("cod").value=c;
+  c=(c||codigos()[0]||"").trim().toUpperCase();actual=c;if(db)codigos().forEach(vigilar);pintarLista();document.getElementById("cod").value=c;
   if(c)buscar(c);
 }
 function buscar(c){
+  actual=c;pintarLista();
   var r=document.getElementById("segres");
   if(parar){parar();parar=null}
   if(!/^[A-Z0-9]{8}$/.test(c)){r.innerHTML='<p class="err">El código tiene 8 letras y números.</p>';return}
   r.innerHTML='<p class="empty">Buscando…</p>';
   parar=db.collection("seguimiento").doc(c).onSnapshot(function(d){
     if(!d.exists){r.innerHTML='<p class="err">No encontramos ese código. Revísalo e intenta otra vez.</p>';return}
-    var x=d.data();
+    var x=d.data();recordar(c);pintarLista();
     if(x.estado==="cancelado"){r.innerHTML='<p class="err">Este pedido fue cancelado. Escríbenos si tienes dudas.</p>';return}
     var n=PASOS.map(function(p){return p[0]}).indexOf(x.estado);
     r.innerHTML='<div class="segfotos" id="segfotos" data-r="'+esc(x.resumen||"")+'"></div><p>'+esc(x.resumen||"")+'</p><ol class="linea">'+PASOS.map(function(p,i){return'<li class="'+(i<=n?"hecho":"")+'"'+(i===n?' aria-current="step"':'')+'>'+p[1]+'</li>'}).join("")+'</ol><p>Total: <strong>'+m(x.total||0)+'</strong><br>Por pagar: <strong>'+m((x.total||0)-(x.pagado||0))+'</strong></p>';
@@ -395,9 +456,9 @@ document.addEventListener("click",function(e){
   if(a==="copiar"){copiar(t.dataset.v,"Copiado ✓");return}
   if(a==="cerrarcart"){verPedido(false);return}
   if(a==="seguir"){abrirSeg(t.dataset.v);return}
-  if(a==="olvidar"){if(parar){parar();parar=null}
-    try{localStorage.removeItem("codigo")}catch(x){}
-    document.getElementById("cod").value="";document.getElementById("segres").innerHTML="";aviso("Pedido quitado ✓");return}
+  if(a==="ver"){document.getElementById("cod").value=t.dataset.v;buscar(t.dataset.v);return}
+  if(a==="olvidar"){if(parar){parar();parar=null}olvidar(actual);actual="";
+    document.getElementById("cod").value="";document.getElementById("segres").innerHTML="";pintarLista();aviso("Pedido quitado ✓");return}
   if(a==="cerrarseg"){document.getElementById("seg").close();return}
   if(a==="cerrar"){document.getElementById("visor").close();return}
   if(a==="talla"||a==="color"){sel[p][a]=t.dataset.v;drawGrid();return}
@@ -434,8 +495,8 @@ document.addEventListener("submit",function(e){
     var c=ref.id.slice(0,8).toUpperCase(), res=items.map(function(i){return i.cantidad+" × "+i.nombre}).join(", ");
     var texto="Hola Mayra, hice un pedido.\nCódigo: "+c+"\nNombre: "+nom+"\n\n"+items.map(function(i){return"• "+i.cantidad+" × "+i.nombre+(i.color?", "+i.color:"")+(i.talla?", talla "+i.talla:"")}).join("\n")+"\n\nTotal: "+m(t)+"\nAnticipo: "+m(ant)+" en "+forma;
     okMsg={id:c,anticipo:ant,resto:t-ant,pago:forma,texto:texto};cart=[];saveCart();drawCart();
-    try{localStorage.setItem("codigo",c)}catch(x){}
     db.collection("seguimiento").doc(c).set({estado:"nuevo",resumen:res,total:t,pagado:0}).catch(function(x){console.error("Seguimiento:",x)});
+    recordar(c);
   })
   .catch(function(){err.textContent="No se pudo enviar. Revisa tu conexión e intenta otra vez.";btn.disabled=false});
 });
@@ -444,6 +505,7 @@ if(!firebaseConfig.apiKey||firebaseConfig.apiKey.indexOf("PEGA")===0){
   document.getElementById("grid").innerHTML='<p class="empty">Falta pegar la configuración de Firebase en este archivo.</p>';drawCart();return}
 firebase.initializeApp(firebaseConfig);
 db=firebase.firestore();
+codigos().forEach(vigilar);
 var enlace=new URLSearchParams(location.search).get("codigo");if(enlace)abrirSeg(enlace);
 db.collection("productos").where("visible","==",true).onSnapshot(function(snap){
   // Los datos que se guardan en el panel mandan sobre los escritos arriba.
@@ -455,7 +517,7 @@ db.collection("productos").where("visible","==",true).onSnapshot(function(snap){
   // Enlace compartido: baja hasta ese producto una sola vez.
   if(destacado&&!visto&&prod(destacado)){visto=true;setTimeout(function(){var el=document.getElementById("p-"+destacado);if(el)el.scrollIntoView({block:"center"})},100)}
   var antes=cart.length;cart=cart.filter(function(i){return prod(i.pid)});if(cart.length!==antes)saveCart();
-  drawGrid();drawCart();pintarFotos();
+  drawGrid();drawCart();pintarFotos();pintarLista();
 },function(){document.getElementById("grid").innerHTML='<p class="empty">No se pudo cargar el catálogo. Recarga la página.</p>'});
 drawCart();
 })();
