@@ -156,6 +156,15 @@ input,select{font-size:16px!important}
 .minimo .btn{width:100%}
 .prod .acts .btn{flex:1;min-height:2.4rem}
 }
+.order.encendido{border:2px solid #1f9d63;animation:late 1.6s ease-in-out infinite}
+@keyframes late{0%,100%{box-shadow:0 0 0 0 rgba(31,157,99,.45)}50%{box-shadow:0 0 0 9px rgba(31,157,99,0)}}
+.recibo,.llego{border:0;border-radius:16px;background:#dcf5e8;color:#0f5c39;text-align:left;width:100%}
+.recibo{display:flex;gap:.75rem;align-items:center;padding:.6rem}
+.recibo img{width:60px;height:76px;flex:none;object-fit:cover;border-radius:10px}
+.llego{display:block;margin-top:1rem;padding:.85rem 1rem;font-weight:800}
+.recibo i,.llego i{display:inline-block;width:.75rem;height:.75rem;border-radius:50%;background:#1fbf6b;box-shadow:0 0 8px 2px #1fbf6b;margin-right:.5rem}
+.espera{font-size:.85rem;color:var(--muted);background:var(--surface-2);border-radius:12px;padding:.45rem .75rem}
+@media (prefers-reduced-motion:reduce){.order.encendido{animation:none}}
 </style>
 </head>
 <body>
@@ -279,29 +288,37 @@ function drawVentas(){
 }
 function drawPedidos(){
   var h="";
+  var listos=pedidos.filter(function(o){return o.estado==="nuevo"&&comps[codigoDe(o)]}).length;
+  if(listos)h+='<button class="llego" type="button" data-a="filtro" data-v="nuevo"><i></i>'+(listos===1?"1 comprobante por revisar":listos+" comprobantes por revisar")+'</button>';
   h+=drawMinimo();
   h+='<div class="filters">';
   var porAceptar=pedidos.filter(function(o){return o.estado==="nuevo"}).length;
-  [["nuevo","Por aceptar ("+porAceptar+")"],["todos","Aceptados"]].concat(Object.keys(ESTADOS).filter(function(k){return k!=="nuevo"}).map(function(k){return[k,ESTADOS[k]]}),[["ocultos","Quitados"]]).forEach(function(f){h+='<button class="chip" type="button" aria-pressed="'+(filtro===f[0])+'" data-a="filtro" data-v="'+f[0]+'">'+f[1]+'</button>'});
+  var cuantos=function(k){return pedidos.filter(function(o){return !o.oculto&&o.estado===k}).length};
+  ["nuevo","anticipo_pagado","pedido_proveedor","en_camino","entregado"].map(function(k,n){return[k,(n+1)+". "+ESTADOS[k]+" ("+cuantos(k)+")"]}).concat([["todos","Aceptados"],["cancelado",ESTADOS.cancelado],["ocultos","Quitados"]]).forEach(function(f){h+='<button class="chip" type="button" aria-pressed="'+(filtro===f[0])+'" data-a="filtro" data-v="'+f[0]+'">'+f[1]+'</button>'});
   h+='</div><div class="orders">';
   var l=pedidos.filter(function(o){if(filtro==="ocultos")return o.oculto;
     if(o.oculto)return false;
     return filtro==="todos"?o.estado!=="nuevo"&&o.estado!=="cancelado":o.estado===filtro});
+  l.sort(function(a,b){return !!comps[codigoDe(b)]-!!comps[codigoDe(a)]});
   if(!l.length)h+='<p class="empty">No hay pedidos en esta lista. Los nuevos aparecen solos en “Por aceptar”.</p>';
   l.forEach(function(o){
     var sig=SIG[o.estado],tel="52"+String(o.telefono).slice(-10);
-    h+='<article class="order"><div class="row"><h3>#'+esc(o.id.slice(0,8).toUpperCase())+' · '+esc(o.nombre)+'</h3><span class="pill s-'+esc(o.estado)+'">'+esc(ESTADOS[o.estado]||o.estado)+'</span></div><ul class="items">';
+    var img=o.estado==="nuevo"&&comps[codigoDe(o)];
+    h+='<article data-id="'+esc(o.id)+'" class="order'+(img?' encendido':'')+'"><div class="row"><h3>#'+esc(o.id.slice(0,8).toUpperCase())+' · '+esc(o.nombre)+'</h3><span class="pill s-'+esc(o.estado)+'">'+esc(ESTADOS[o.estado]||o.estado)+'</span></div><ul class="items">';
     o.items.forEach(function(i){
       var p=productos.filter(function(x){return x.id===i.producto_id})[0];
       var img=p&&p.foto?'<button class="mini" type="button" data-a="foto" data-p="'+esc(p.id)+'" aria-label="Ver foto de '+esc(i.nombre)+'"><img src="'+esc(p.foto)+'" alt=""></button>':'<span class="mini" title="Sin foto">'+esc(String(i.nombre).charAt(0))+'</span>';
       h+='<li>'+img+'<span>'+esc(i.cantidad)+' × '+esc(i.nombre)+(i.color?' · '+esc(i.color):'')+(i.talla?' · '+esc(i.talla):'')+' <span class="note">('+m(i.precio)+' c/u)</span></span></li>'});
-    h+='</ul><div class="money"><span>Total <b>'+m(o.total)+'</b></span><span>Anticipo pedido <b>'+m(o.anticipo)+'</b></span>'+(o.forma?'<span>Forma de pago <b>'+esc(cap(o.forma))+'</b></span>':'')+'<span>Pagado <b>'+m(o.pagado)+'</b></span><span>Saldo <b>'+m(o.total-o.pagado)+'</b></span></div>';
+    h+='</ul>';
+    if(img)h+='<button class="recibo" type="button" data-a="comp" data-o="'+esc(o.id)+'"><img src="'+esc(img)+'" alt=""><span><strong><i></i>Ya mandó comprobante</strong><br>Toca para verlo y revisa tu banco antes de aceptar.</span></button>';
+    else if(o.estado==="nuevo")h+='<div class="espera">'+(o.forma==="efectivo"?"Pagará el anticipo en efectivo":"Aún no manda comprobante")+'</div>';
+    h+='<div class="money"><span>Total <b>'+m(o.total)+'</b></span><span>Anticipo pedido <b>'+m(o.anticipo)+'</b></span>'+(o.forma?'<span>Forma de pago <b>'+esc(cap(o.forma))+'</b></span>':'')+'<span>Pagado <b>'+m(o.pagado)+'</b></span><span>Saldo <b>'+m(o.total-o.pagado)+'</b></span></div>';
     var repetidos=pedidos.filter(function(x){return x.estado==="nuevo"&&String(x.telefono).slice(-10)===String(o.telefono).slice(-10)}).length;
     if(o.estado==="nuevo"&&repetidos>1)h+='<div class="err">Ojo: este número tiene '+repetidos+' pedidos sin anticipo.</div>';
     h+='<div class="note">'+fecha(o.t)+' · WhatsApp '+esc(o.telefono)+'</div><div class="acts">';
     h+='<a class="btn alt sm" href="https://wa.me/'+esc(tel)+'" target="_blank" rel="noopener">Abrir WhatsApp</a>';
     mensajes(o).forEach(function(x){h+='<a class="btn alt sm" href="https://wa.me/'+esc(tel)+'?text='+encodeURIComponent(x[1])+'" target="_blank" rel="noopener">'+x[0]+'</a>'});
-    if(o.forma!=="efectivo")h+='<button class="btn alt sm" type="button" data-a="comp" data-o="'+esc(o.id)+'">Ver comprobante</button>';
+    if(o.forma!=="efectivo"&&o.estado!=="nuevo")h+='<button class="btn alt sm" type="button" data-a="comp" data-o="'+esc(o.id)+'">Ver comprobante</button>';
     if(o.estado==="nuevo")[["transferencia","Recibí anticipo por transferencia"],["efectivo","Recibí anticipo en efectivo"]].forEach(function(f){h+='<button class="btn sm" type="button" data-a="aceptar" data-f="'+f[0]+'" data-o="'+esc(o.id)+'">'+f[1]+'</button>'});
     else if(sig)h+='<button class="btn sm" type="button" data-a="estado" data-o="'+esc(o.id)+'" data-v="'+sig[0]+'">'+sig[1]+'</button>';
     if(o.estado==="nuevo")h+='<button class="btn sm danger" type="button" data-a="rechazar" data-o="'+esc(o.id)+'">Rechazar y borrar</button>';
@@ -369,22 +386,38 @@ function pedirAvisos(boton){
 }
 document.addEventListener("click",function(e){var b=e.target.closest("[data-avisos]");if(b)pedirAvisos(b)});
 function avisar(t,x){if(!notificar(t,x))alert(t+"\n"+x)}
+var comps={},compSubs={};
+function codigoDe(o){return o.id.slice(0,8).toUpperCase()}
+// Revisa solo los pedidos sin aceptar, para saber quién ya mandó comprobante.
+function vigilarComps(){
+  var faltan={};pedidos.forEach(function(o){if(o.estado==="nuevo")faltan[codigoDe(o)]=o});
+  Object.keys(compSubs).forEach(function(k){if(!faltan[k]){compSubs[k]();delete compSubs[k];delete comps[k]}});
+  var inicio=Date.now()-60000;
+  Object.keys(faltan).forEach(function(k){
+    if(compSubs[k])return;
+    compSubs[k]=db.collection("comprobantes").doc(k).onSnapshot(function(d){
+      if(!d.exists||comps[k])return;
+      var x=d.data();comps[k]=x.img;
+      if(view==="pedidos")draw();
+      if(x.creado&&x.creado.toMillis&&x.creado.toMillis()>inicio)avisar("Llegó un comprobante",faltan[k].nombre+" · Pedido "+k);
+    },function(){});
+  });
+}
+// Lleva la vista al apartado donde quedó el pedido.
+function pasar(id,estado){
+  filtro=estado;
+  setTimeout(function(){draw();var c=document.querySelector('[data-id="'+id+'"]');if(c)c.scrollIntoView({block:"center",behavior:"smooth"})},150);
+}
 function suscribir(){
   var primera=true,inicio=Date.now()-60000;
   unsubs.push(db.collection("pedidos").onSnapshot(function(s){
     if(!primera)s.docChanges().forEach(function(c){var x=c.doc.data();if(c.type==="added")avisar("Pedido nuevo",(x.nombre||"")+" · "+m(x.total||0))});
     primera=false;
   },function(){}));
-  unsubs.push(db.collection("comprobantes").orderBy("creado","desc").limit(3).onSnapshot(function(s){
-    s.docChanges().forEach(function(c){var x=c.doc.data();
-      if(c.type!=="added"||!x.creado||!x.creado.toMillis||x.creado.toMillis()<inicio)return;
-      var o=pedidos.filter(function(p){return p.id.slice(0,8).toUpperCase()===c.doc.id})[0];
-      avisar("Llegó un comprobante",(o?o.nombre+" · ":"")+"Pedido "+c.doc.id);
-    });
-  },function(){}));
+  unsubs.push(function(){Object.keys(compSubs).forEach(function(k){compSubs[k]()});compSubs={};comps={}});
   unsubs.push(db.collection("pedidos").onSnapshot(function(s){
     pedidos=s.docs.map(function(d){var x=d.data();return{id:d.id,nombre:x.nombre||"",telefono:x.telefono||"",items:x.items||[],total:x.total||0,anticipo:x.anticipo||0,pagado:x.pagado||0,estado:x.estado||"nuevo",forma:x.forma_pago||"",oculto:!!x.oculto,cerrado:!!x.cerrado,t:ms(x.creado)}}).sort(function(a,b){return b.t-a.t});
-    badge();if(view!=="productos")draw();
+    badge();vigilarComps();if(view!=="productos")draw();
   },function(){document.getElementById("app").innerHTML='<p class="empty">No se pudieron leer los pedidos. Revisa las reglas de Firestore.</p>'}));
   unsubs.push(db.collection("productos").onSnapshot(function(s){
     productos=s.docs.filter(function(d){return d.id!=="_config"}).map(function(d){var x=d.data();return{id:d.id,nombre:x.nombre||"",precio:x.precio||0,tallas:x.tallas||[],colores:x.colores||[],foto:x.foto||"",inmediata:!!x.inmediata,categoria:x.categoria||"",visible:x.visible!==false,t:ms(x.creado)}}).sort(function(a,b){return b.t-a.t});
@@ -397,8 +430,10 @@ document.addEventListener("click",function(e){
   if(e.target.id==="salir"){auth.signOut();return}
   var t=e.target.closest("[data-v],[data-a]");if(!t)return;
   var a=t.dataset.a;
+  if(a==="estado"&&t.dataset.v!=="cancelado")pasar(t.dataset.o,t.dataset.v);
   if(a==="aceptar"){var n=pedidos.filter(function(x){return x.id===t.dataset.o})[0],f=t.dataset.f;
     if(!n||!confirm("¿Ya recibiste el anticipo de "+m(n.anticipo)+" de "+n.nombre+" en "+f+"?"))return;
+    pasar(n.id,"anticipo_pagado");
     db.collection("pedidos").doc(n.id).update({estado:"anticipo_pagado",pagado:n.anticipo,forma_pago:f}).then(function(){seguir(n,"anticipo_pagado",n.anticipo)}).catch(function(){alert("No se pudo cambiar el estado. Revisa tu conexión y las reglas de Firestore.")});return}
   if(a==="comp"){
     db.collection("comprobantes").doc(t.dataset.o.slice(0,8).toUpperCase()).get().then(function(d){
